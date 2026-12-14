@@ -1,0 +1,71 @@
+name: Build AppCloner ARM64 (v1.0.1)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Build version name'
+        required: false
+        default: '1.0.1'
+      version_code:
+        description: 'Build version code'
+        required: false
+        default: '2'
+
+jobs:
+  build-arm64:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract source code from ZIP
+        run: |
+          ZIP_FILE=$(ls -1 appcloner-arm64-v*.zip | sort -V | tail -n 1)
+          echo "Using ZIP archive: $ZIP_FILE"
+          rm -rf build_src
+          mkdir -p build_src
+          unzip -o "$ZIP_FILE" -d build_src
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build ARM64 APK
+        working-directory: build_src
+        run: |
+          VER_NAME="${{ github.event.inputs.version_name || '1.0.1' }}"
+          VER_CODE="${{ github.event.inputs.version_code || '2' }}"
+          gradle assembleRelease \
+            -PAPP_VERSION_NAME="$VER_NAME" \
+            -PAPP_VERSION_CODE="$VER_CODE" \
+            --no-daemon
+
+      - name: Collect ARM64 APK to output path
+        run: |
+          VER_NAME="${{ github.event.inputs.version_name || '1.0.1' }}"
+          mkdir -p build_output/arm64-v8a
+          APK_PATH=$(find build_src/app/build/outputs/apk/release -name "*arm64-v8a*.apk" | head -n 1)
+          cp "$APK_PATH" "build_output/arm64-v8a/appcloner-v${VER_NAME}-arm64-v8a.apk"
+          echo "Saved APK at: build_output/arm64-v8a/appcloner-v${VER_NAME}-arm64-v8a.apk"
+
+      - name: Upload ARM64 APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: appcloner-v1.0.1-arm64-v8a
+          path: build_output/arm64-v8a/appcloner-v*-arm64-v8a.apk
